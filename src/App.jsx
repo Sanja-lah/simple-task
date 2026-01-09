@@ -1,5 +1,4 @@
 import "./App.css";
-import { useState, useEffect } from "react";
 
 import Header from "./Header";
 import Filters from "./components/Filters";
@@ -7,69 +6,34 @@ import Search from "./components/Search";
 import TodoInput from "./components/TodoInput";
 import TodoList from "./components/TodoList";
 
+import { useTodos } from "./hooks/useTodos";
+import { useFilters } from "./hooks/useFilters";
+import { useFilteredTodos } from "./hooks/useFilteredTodos";
+
 function App() {
-  const [todos, setTodos] = useState(() => {
-    const savedTodos = localStorage.getItem("todos");
-    return savedTodos
-      ? JSON.parse(savedTodos)
-      : [
-        { id: 1, text: "Learn React basics", done: true },
-        { id: 2, text: "Build a Todo application", done: false },
-      ];
-  });
+  const {
+    todos,
+    addTodo,
+    toggleTodo,
+    deleteTodo,
+    loadTodos,
+    resetToServer,
+    clearTodos,
+    loading,
+    error,
+  } = useTodos();
 
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  const { search, setSearch, filter, setFilter, resetFilters } = useFilters();
 
-  useEffect(() => {
-    localStorage.setItem("todos", JSON.stringify(todos));
-  }, [todos]);
-
-  function addTodo(text) {
-    const newTodo = {
-      id: Date.now(),
-      text,
-      done: false,
-    };
-
-    setTodos((prev) => [newTodo, ...prev]);
-  }
-
-  function toggleTodo(id) {
-    setTodos((prev) =>
-      prev.map((t) =>
-        t.id === id ? { ...t, done: !t.done } : t
-      )
-    );
-  }
-
-  function deleteTodo(id) {
-    setTodos((prev) => prev.filter((t) => t.id !== id));
-  }
-
-  function resetFilters() {
-    setSearch("");
-    setFilter("all");
-  }
-
-  function clearTodos() {
+  function confirmClearTodos() {
+    if (loading) return;
     const ok = window.confirm("Are you sure you want to delete all tasks?");
-    if (ok) {
-      setTodos([]);
-    }
+    if (ok) clearTodos();
   }
 
   const completedCount = todos.filter((t) => t.done).length;
 
-  const filteredTodos = todos
-    .filter((t) =>
-      t.text.toLowerCase().includes(search.toLowerCase())
-    )
-    .filter((t) => {
-      if (filter === "active") return !t.done;
-      if (filter === "completed") return t.done;
-      return true;
-    });
+  const filteredTodos = useFilteredTodos(todos, search, filter);
 
   return (
     <div className="card">
@@ -91,19 +55,36 @@ function App() {
 
       <TodoInput onAdd={addTodo} />
 
-      {filteredTodos.length === 0 && (
+      {loading && <p>Loading tasks...</p>}
+
+      {error && <p>{error}</p>}
+      {error && (
+        <button onClick={loadTodos} disabled={loading}>
+          Retry
+        </button>
+      )}
+
+      {!loading && !error && filteredTodos.length === 0 && (
         <p>No tasks to display.</p>
       )}
 
-      <TodoList
-        todos={filteredTodos}
-        onToggle={toggleTodo}
-        onDelete={deleteTodo}
-      />
+      {!loading && !error && (
+        <TodoList
+          todos={filteredTodos}
+          onToggle={toggleTodo}
+          onDelete={deleteTodo}
+        />
+      )}
 
       {todos.length > 0 && (
-        <button onClick={clearTodos}>Clear all</button>
+        <button onClick={confirmClearTodos} disabled={loading}>
+          Clear all
+        </button>
       )}
+
+      <button onClick={resetToServer} disabled={loading}>
+        Reset to server
+      </button>
     </div>
   );
 }
